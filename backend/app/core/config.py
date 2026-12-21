@@ -1,7 +1,9 @@
+import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,7 +13,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="QALAM_", env_file=".env", extra="ignore")
 
     environment: str = Field(default="development", description="development | production | test")
-    database_url: str = "sqlite+aiosqlite:///./qalam-dev.db"
+    # QALAM_DATABASE_URL, or DATABASE_URL as injected by the Neon integration on Vercel.
+    # Plain postgres:// URLs are converted to the asyncpg driver (see app.db.session).
+    database_url: str = Field(
+        default="sqlite+aiosqlite:///./qalam-dev.db",
+        validation_alias=AliasChoices("QALAM_DATABASE_URL", "DATABASE_URL"),
+    )
     log_level: str = "INFO"
 
     # Sessions
@@ -27,11 +34,26 @@ class Settings(BaseSettings):
     login_ip_window_minutes: int = 15
     login_ip_max_failures: int = 20
 
-    # Files
+    # Behind a trusted proxy (Vercel, Nginx) the client IP is read from its headers.
+    trust_proxy_headers: bool = Field(default_factory=lambda: bool(os.environ.get("VERCEL")))
+
+    # Files. "auto": Vercel Blob when its credentials are present, local disk otherwise.
+    storage_backend: Literal["auto", "local", "vercel_blob"] = "auto"
     upload_dir: Path = Path("./data/uploads")
     max_image_bytes: int = 15 * 1024 * 1024
     max_audio_bytes: int = 50 * 1024 * 1024
     max_document_bytes: int = 25 * 1024 * 1024
+    # Vercel Functions reject request bodies over 4.5 MB; leave room for multipart overhead.
+    max_upload_bytes: int = Field(
+        default_factory=lambda: 4 * 1024 * 1024 if os.environ.get("VERCEL") else 60 * 1024 * 1024
+    )
+
+    @property
+    def resolved_storage_backend(self) -> str:
+        if self.storage_backend != "auto":
+            return self.storage_backend
+        has_blob = os.environ.get("BLOB_READ_WRITE_TOKEN") or os.environ.get("BLOB_STORE_ID")
+        return "vercel_blob" if has_blob else "local"
 
     @property
     def is_production(self) -> bool:

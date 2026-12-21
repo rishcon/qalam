@@ -15,6 +15,13 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 def client_ip(request: Request) -> str:
+    settings = get_settings()
+    if settings.trust_proxy_headers:
+        # Set by the platform edge (Vercel overwrites client-supplied values).
+        for header in ("x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"):
+            value = request.headers.get(header)
+            if value:
+                return value.split(",")[0].strip()[:64]
     # Behind Nginx uvicorn runs with --proxy-headers, so request.client is the real peer.
     return request.client.host if request.client else "unknown"
 

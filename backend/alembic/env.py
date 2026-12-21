@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -6,16 +7,27 @@ import app.models  # noqa: F401 - register models
 from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
+from app.db.session import normalize_database_url
 
 target_metadata = Base.metadata
 
 
 def _url() -> str:
-    return context.config.get_main_option("sqlalchemy.url") or get_settings().database_url
+    # Migrations should use a direct (unpooled) connection when one is available.
+    return (
+        context.config.get_main_option("sqlalchemy.url")
+        or os.environ.get("DATABASE_URL_UNPOOLED")
+        or get_settings().database_url
+    )
 
 
 def run_offline() -> None:
-    context.configure(url=_url(), target_metadata=target_metadata, literal_binds=True, render_as_batch=True)
+    context.configure(
+        url=normalize_database_url(_url())[0],
+        target_metadata=target_metadata,
+        literal_binds=True,
+        render_as_batch=True,
+    )
     with context.begin_transaction():
         context.run_migrations()
 
@@ -32,7 +44,8 @@ def _do_run(connection) -> None:
 
 
 async def run_online() -> None:
-    engine = create_async_engine(_url())
+    url, connect_args = normalize_database_url(_url())
+    engine = create_async_engine(url, connect_args=connect_args)
     async with engine.connect() as conn:
         await conn.run_sync(_do_run)
     await engine.dispose()

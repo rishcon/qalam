@@ -1,14 +1,17 @@
 import uuid
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
+from starlette.background import BackgroundTask
 
 from app.api.deps import AuthDep, DbDep, SettingsDep
 from app.api.schemas import FileOut
 from app.errors import ApiError
 from app.models import StoredFile
-from app.services.files import save_upload, storage_path
+from app.services.files import save_upload
+from app.services.storage import get_storage
 
 router = APIRouter(prefix="/files")
 
@@ -58,16 +61,17 @@ async def download(file_id: uuid.UUID, auth: AuthDep, db: DbDep, settings: Setti
     )
     if record is None or record.deleted_at is not None:
         raise ApiError(404, "NOT_FOUND", "Файл не найден.")
-    path = storage_path(settings, record.sha256)
-    if not path.exists():
-        raise ApiError(404, "NOT_FOUND", "Файл отсутствует в хранилище.")
+    stream = await get_storage(settings).open(record.sha256)
     inline = record.kind in ("image", "audio") or record.mime == "application/pdf"
-    return FileResponse(
-        path,
+    filename = quote(record.original_name or str(record.id))
+    return StreamingResponse(
+        stream,
         media_type=record.mime,
-        filename=record.original_name or str(record.id),
-        content_disposition_type="inline" if inline else "attachment",
+        background=BackgroundTask(stream.aclose),
         headers={
+            "Content-Length": str(record.size),
+            "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{filename}",
+            # Content-addressed and owner-only: cache privately, never on shared caches.
             "Cache-Control": "private, max-age=31536000, immutable",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",

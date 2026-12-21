@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.errors import ApiError
+from app.services.storage import get_storage
 
 CHUNK = 1024 * 1024
 # Decompression-bomb guard for images.
@@ -103,55 +104,52 @@ def _sniff_text(head: bytes) -> tuple[str, str] | None:
     return "document", "text/plain"
 
 
-def _save_sync(fileobj: BinaryIO, settings: Settings) -> tuple[DetectedFile, str, int]:
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    tmp_dir = settings.upload_dir / ".tmp"
-    tmp_dir.mkdir(exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=tmp_dir)
+def _validate_sync(fileobj: BinaryIO, settings: Settings) -> tuple[DetectedFile, str, int, Path]:
+    """Copies the upload to a temp file while sniffing and hashing it, then validates it.
+
+    Returns (detected, sha256, size, temp_path). The caller owns temp_path.
+    """
+    fd, tmp_name = tempfile.mkstemp(prefix="qalam-upload-")
     tmp_path = Path(tmp_name)
     digest = hashlib.sha256()
     size = 0
-    head = b""
     detected: tuple[str, str] | None = None
     try:
         with os.fdopen(fd, "wb") as out:
             while chunk := fileobj.read(CHUNK):
                 if detected is None:
-                    head = chunk[:64]
-                    detected = _sniff(head) or _sniff_text(chunk[:4096])
+                    detected = _sniff(chunk[:64]) or _sniff_text(chunk[:4096])
                     if detected is None:
                         raise ApiError(415, "UNSUPPORTED_FILE", "Этот тип файла не поддерживается.")
                 size += len(chunk)
-                limit = _limit_for(detected[0], settings)
+                limit = min(_limit_for(detected[0], settings), settings.max_upload_bytes)
                 if size > limit:
-                    raise ApiError(
-                        413, "FILE_TOO_LARGE", f"Файл больше допустимых {limit // (1024 * 1024)} МБ."
-                    )
+                    raise ApiError(413, "FILE_TOO_LARGE", f"Файл больше допустимых {_mb(limit)} МБ.")
                 digest.update(chunk)
                 out.write(chunk)
         if size == 0 or detected is None:
             raise ApiError(400, "EMPTY_FILE", "Файл пустой.")
-
         info = _validate(tmp_path, detected[0], detected[1])
-        sha = digest.hexdigest()
-        final = storage_path(settings, sha)
-        final.parent.mkdir(parents=True, exist_ok=True)
-        if not final.exists():
-            os.replace(tmp_path, final)
-        return info, sha, size
-    finally:
+        return info, digest.hexdigest(), size, tmp_path
+    except BaseException:
         tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _mb(n: int) -> str:
+    value = n / (1024 * 1024)
+    return f"{value:.0f}" if value >= 10 else f"{value:.1f}".rstrip("0").rstrip(".")
 
 
 async def save_upload(upload: UploadFile, settings: Settings) -> tuple[DetectedFile, str, int]:
-    """Validates an upload by content and moves it to content-addressed storage.
+    """Validates an upload by content and stores it (content-addressed).
 
-    Runs in a worker thread: disk I/O and Pillow decoding are blocking.
-    Returns (detected, sha256, size).
+    Disk I/O and Pillow decoding run in a worker thread. Returns (detected, sha256, size).
     """
     await upload.seek(0)
-    return await run_in_threadpool(_save_sync, upload.file, settings)
-
-
-def storage_path(settings: Settings, sha256: str) -> Path:
-    return settings.upload_dir / sha256[:2] / sha256
+    info, sha, size, tmp_path = await run_in_threadpool(_validate_sync, upload.file, settings)
+    try:
+        await get_storage(settings).save(sha, tmp_path, info.mime)
+    finally:
+        await run_in_threadpool(tmp_path.unlink, True)
+    return info, sha, size
