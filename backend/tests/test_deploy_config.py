@@ -85,3 +85,15 @@ async def test_local_storage_missing_file(tmp_path):
     with pytest.raises(ApiError):
         await LocalStorage(tmp_path).open("f" * 64)
     assert storage_mod.CHUNK > 0
+
+
+def test_pyproject_dependencies_match_requirements():
+    """Vercel installs from pyproject.toml; Docker and local dev use requirements.txt."""
+    import tomllib
+
+    backend = Path(__file__).resolve().parents[1]
+    with (backend / "pyproject.toml").open("rb") as fh:
+        declared = sorted(tomllib.load(fh)["project"]["dependencies"])
+    lines = (backend / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    required = sorted(x.strip() for x in lines if x.strip() and not x.strip().startswith("#"))
+    assert declared == required

@@ -37,7 +37,7 @@ frontend/        React 19 + TypeScript + Vite 8, Tailwind 4, Tiptap 3, React Flo
   src/components/<раздел>/  экраны и компоненты
   e2e/           Playwright
 backend/         FastAPI + SQLAlchemy 2 + Alembic + Pydantic 2
-index.py, vercel.json, requirements.txt   точка входа и конфигурация Vercel
+vercel.json      конфигурация Vercel (Services: web = frontend/, api = backend/)
 telegram-bot/    aiogram (этап 8)
 infrastructure/  nginx, скрипты резервного копирования, деплой
 docs/            ARCHITECTURE, ROADMAP, PROGRESS, DATABASE, API
@@ -64,7 +64,7 @@ E2E поднимают свой бэкенд (`backend/scripts/run_e2e_server.py
 - **Поиск/замена** — только по тексту документа ProseMirror (`components/editor/searchExtension.ts`), никогда по HTML.
 - **Правки ИИ** применяются только если исходный фрагмент найден однозначно; иначе — отказ с объяснением.
 - **Серверная модель** — универсальное хранилище сущностей (`entities`, JSONB + ревизии) + отдельные `documents` для текста рукописи с историей версий. Синхронизация: push/pull с ревизиями, конфликты текста сохраняют обе версии.
-- **Хостинг** — Vercel (фронтенд в CDN + FastAPI как одна функция `index.py`) + Neon Postgres + приватный Vercel Blob. Учитывать: тело запроса ≤ 4,5 МБ, нет постоянного диска, миграции запускаются вручную до деплоя. Docker-конфигурация — запасной вариант.
+- **Хостинг** — Vercel Services (сервис `web` — сборка `frontend/` в CDN, сервис `api` — FastAPI из `backend/` как одна функция; зависимости функции — из `backend/pyproject.toml`, синхронно с `requirements.txt`) + Neon Postgres + приватный Vercel Blob. Учитывать: тело запроса ≤ 4,5 МБ, нет постоянного диска, миграции запускаются вручную до деплоя. Docker-конфигурация — запасной вариант.
 - **Авторизация** — один владелец, создаётся CLI-командой при развёртывании; argon2id; серверные сессии в HttpOnly cookie; лимит попыток входа.
 - Секреты только через переменные окружения (`.env`, не в git).
 

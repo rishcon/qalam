@@ -66,9 +66,10 @@ Frontend-прототип из Google AI Studio: React 19 + Vite + Tailwind 4 + 
 ## Переход на Vercel + Neon (после этапа 2)
 
 Решение владельца: вместо Ubuntu-сервера — Vercel (фронтенд + FastAPI-функция), Neon Postgres, приватный Vercel Blob (ADR-9).
-- Сделано: точка входа `index.py`, `vercel.json` (сборка фронтенда в `public/`, SPA-rewrite, заголовки безопасности и CSP, `maxDuration`), корневой `requirements.txt`; поддержка `DATABASE_URL`/`DATABASE_URL_UNPOOLED` от Neon с приведением к asyncpg, пул PgBouncer, `NullPool` на serverless; хранилище файлов с двумя реализациями (диск / приватный Blob); лимит загрузки 4 МБ на Vercel; IP клиента из заголовков Vercel; скрипт `infrastructure/scripts/with_env.py` для миграций и CLI с переменными из `vercel env pull`.
+- Сделано: `vercel.json` на Vercel Services (`web` — фронтенд, `api` — FastAPI; SPA-rewrite, заголовки безопасности и CSP, `maxDuration`, регион fra1), зависимости функции в `backend/pyproject.toml`; поддержка `DATABASE_URL`/`DATABASE_URL_UNPOOLED` от Neon с приведением к asyncpg, пул PgBouncer, `NullPool` на serverless; хранилище файлов с двумя реализациями (диск / приватный Blob); лимит загрузки 4 МБ на Vercel; IP клиента из заголовков Vercel; скрипт `infrastructure/scripts/with_env.py` для миграций и CLI с переменными из `vercel env pull`.
 - Проверено: 32 теста бэкенда (включая разбор URL Neon, выбор хранилища, вызовы Blob SDK с `access="private"`), ruff.
-- **Не проверено** (нужен вход в Vercel и созданные Neon/Blob): реальная сборка и деплой на Vercel, миграции на Neon, загрузка в Blob.
+- Проект Vercel `qalam` создан и связан с GitHub-репозиторием; создан приватный Blob store `qalam-files` (fra1). Локальный `vercel build` на чистой копии собирает оба сервиса: статика фронтенда и функция со всеми зависимостями. Первая схема (одна функция `index.py` + копирование сборки в `public/`) на чистой сборке теряла фронтенд — заменена на Services.
+- **Не проверено**: подключение Neon, миграции на Neon, деплой и работа на Vercel, загрузка в Blob.
 
 ## Известные проблемы (к следующим этапам)
 - Клиентское уменьшение изображений перед загрузкой (лимит 4 МБ на Vercel) — этап 3, вместе с переводом обложек и портретов на `/api/files`.

@@ -21,7 +21,8 @@ npx playwright install chromium && npx playwright test   # e2e
 
 ## Развёртывание: Vercel + Neon (основной вариант)
 
-Один проект Vercel: фронтенд собирается в `public/` и раздаётся CDN, бэкенд FastAPI (`index.py`) работает как Vercel Function на `/api/*`.
+Один проект Vercel из двух сервисов (`vercel.json` → `services`): `web` — сборка `frontend/`, раздаётся CDN; `api` — FastAPI из `backend/`, работает как Vercel Function на `/api/*`.
+Зависимости функции Vercel берёт из `backend/pyproject.toml` — при добавлении библиотеки обновлять и его, и `backend/requirements.txt` (тест проверяет совпадение).
 База — PostgreSQL в Neon (интеграция Vercel Marketplace), файлы — приватный Vercel Blob.
 
 Первичная настройка (однократно):
