@@ -29,7 +29,8 @@ npx playwright install chromium && npx playwright test   # e2e
 ```bash
 npx vercel login                      # вход в аккаунт Vercel (в браузере)
 npx vercel link                       # создать/связать проект с этой папкой
-# В панели Vercel → проект → Storage: подключить Neon (Postgres) и создать Blob store с доступом Private.
+# В панели Vercel → проект → Storage: подключить Neon (Postgres, регион Frankfurt — как у функции, fra1)
+# и создать Blob store с доступом Private.
 npx vercel env pull .env.local        # получить переменные (DATABASE_URL, DATABASE_URL_UNPOOLED, BLOB_*)
 cd backend
 .venv/Scripts/python ../infrastructure/scripts/with_env.py ../.env.local -m alembic upgrade head
