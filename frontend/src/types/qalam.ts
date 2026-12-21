@@ -243,4 +243,23 @@ export interface QalamPersistedState {
   settings: AppSettings;
   /** Wall-clock time when this state was serialized. Used to pick the newest copy. */
   savedAt?: number;
+  /**
+   * What the server already has (see sync/records.ts). Saved in the same record as the
+   * books so that data and sync bookkeeping can never get out of step after a crash.
+   */
+  syncMeta?: SyncMetaState;
+}
+
+export interface SyncMetaState {
+  cursor: number;
+  shadow: Record<string, { rev: number; hash: string | null }>;
+  orphans: {
+    id: string;
+    type: string;
+    book_id: string | null;
+    rev: number;
+    seq: number;
+    deleted: boolean;
+    data: Record<string, unknown>;
+  }[];
 }

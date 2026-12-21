@@ -240,6 +240,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ isMobile }) => {
               size="sm"
               onClick={() => setCreateOpen(true)}
               className="ml-1"
+              aria-label="Новая книга"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Новая книга</span>

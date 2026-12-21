@@ -4,6 +4,8 @@
  * backend's CSRF guard.
  */
 
+import type { PullPage, PushChange, PushResult } from '../sync/engine';
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -103,4 +105,15 @@ export const authApi = {
     }),
   sessions: () => apiFetch<ApiSession[]>('/api/auth/sessions'),
   revokeSession: (id: string) => apiFetch<void>(`/api/auth/sessions/${id}`, { method: 'DELETE' }),
+};
+
+
+export const syncApi = {
+  pull: (since: number) => apiFetch<PullPage>(`/api/sync/pull?since=${since}`, { timeoutMs: 30000 }),
+  push: (changes: PushChange[]) =>
+    apiFetch<{ results: PushResult[]; head: number }>('/api/sync/push', {
+      method: 'POST',
+      json: { changes },
+      timeoutMs: 60000,
+    }),
 };

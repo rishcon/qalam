@@ -4,6 +4,7 @@ import { WifiOff } from 'lucide-react';
 import { useQalamStore } from './store/useQalamStore';
 import { requestPersistentStorage } from './db/indexedDb';
 import { useAuthStore } from './store/useAuthStore';
+import { startSyncService } from './sync/service';
 import { LoginView } from './components/auth/LoginView';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useOnlineStatus } from './hooks/usePWA';
@@ -53,6 +54,8 @@ export default function App() {
     hydrate();
     void requestPersistentStorage();
   }, [hydrate]);
+
+  useEffect(() => startSyncService(), []);
 
   // Write pending changes immediately when the app is hidden or closed
   // (switching apps on a phone, closing the tab, locking the screen).

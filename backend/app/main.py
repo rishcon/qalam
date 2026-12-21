@@ -4,7 +4,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, files, health
+from app.api.routes import auth, files, health, sync
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.errors import install_error_handlers
@@ -56,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(files.router, prefix="/api")
+    app.include_router(sync.router, prefix="/api")
     return app
 
 

@@ -90,6 +90,8 @@ export const ManuscriptEditor: React.FC<ManuscriptEditorProps> = ({
   const chapterIdRef = useRef(chapter.id);
   bookIdRef.current = book.id;
   chapterIdRef.current = chapter.id;
+  /** Chapter HTML the editor last loaded or emitted; anything else in the store is external. */
+  const knownContentRef = useRef(chapter.content);
   const cursorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const rememberCursor = () => {
@@ -124,7 +126,9 @@ export const ManuscriptEditor: React.FC<ManuscriptEditorProps> = ({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      updateChapter(bookIdRef.current, chapterIdRef.current, { content: ed.getHTML() });
+      const html = ed.getHTML();
+      knownContentRef.current = html;
+      updateChapter(bookIdRef.current, chapterIdRef.current, { content: html });
       rememberCursor();
     },
     onSelectionUpdate: () => rememberCursor(),
@@ -179,6 +183,7 @@ export const ManuscriptEditor: React.FC<ManuscriptEditorProps> = ({
     if (!editor) return;
     if (lastChapterIdRef.current !== chapter.id) {
       lastChapterIdRef.current = chapter.id;
+      knownContentRef.current = chapter.content;
       editor.commands.setContent(chapter.content || '<p></p>', { emitUpdate: false });
       // A fresh chapter must not inherit the undo history of the previous one.
       // (reconfigure() would keep plugin state, so a new EditorState is created.)
@@ -196,6 +201,36 @@ export const ManuscriptEditor: React.FC<ManuscriptEditorProps> = ({
       editor.commands.setContent(chapter.content || '<p></p>', { emitUpdate: false });
     }
   }, [chapter.id, chapter.content, editor]);
+
+  // Text changed outside the editor (sync from another device, version restore) must
+  // reach the editor before the next keystroke, or that keystroke would write the old
+  // text back. A store subscription runs synchronously inside the store update, so
+  // there is no gap, unlike an effect after render. Sync only replaces a chapter that
+  // has no unsent local edits, so nothing typed here is lost.
+  useEffect(() => {
+    if (!editor) return;
+    return useQalamStore.subscribe((state) => {
+      if (editor.isDestroyed) return;
+      const current = state.books
+        .find((b) => b.id === bookIdRef.current)
+        ?.chapters.find((c) => c.id === chapterIdRef.current);
+      if (!current || current.content === knownContentRef.current) return;
+      knownContentRef.current = current.content;
+      if (editor.getHTML() === current.content) return;
+      const { from, to } = editor.state.selection;
+      editor
+        .chain()
+        .setMeta('addToHistory', false)
+        .setContent(current.content || '<p></p>', { emitUpdate: false })
+        .run();
+      const max = editor.state.doc.content.size;
+      try {
+        editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) });
+      } catch {
+        // Selection no longer valid: keep the default.
+      }
+    });
+  }, [editor]);
 
   // Apply an accepted AI suggestion. The original fragment must still be present
   // verbatim; otherwise nothing is changed and the author is told why.

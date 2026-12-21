@@ -1,6 +1,6 @@
 # База данных
 
-Статус: таблицы `users`, `sessions`, `login_attempts`, `entities`, `documents`, `document_versions`, `files`, `writing_stats` созданы миграцией `0001` (этап 2); логика синхронизации и версий — этапы 3 и 5. Таблицы ИИ и Telegram — проект. Клиентская схема (IndexedDB) — в конце документа.
+Статус: таблицы `users`, `sessions`, `login_attempts`, `entities`, `documents`, `document_versions`, `files`, `writing_stats` созданы миграцией `0001` (этап 2); миграция `0002` — `users.sync_seq` и ключи сущностей до 255 символов (синхронизация). Синхронизация пишет в `entities` и `document_versions`; `documents` и `writing_stats` пока не используются (этапы 3 и 6). Таблицы ИИ и Telegram — проект. Клиентская схема (IndexedDB) — в конце документа.
 
 СУБД: PostgreSQL 16 (прод), SQLite (тесты). Миграции — Alembic (`backend/alembic`).
 Время — `timestamptz` (UTC). Идентификаторы сущностей книги — строки, генерируемые клиентом (`ch-…`, `char-…`), что позволяет создавать объекты офлайн.
@@ -15,6 +15,7 @@
 | password_hash | text | argon2id |
 | settings | jsonb | настройки приложения (тема, редактор, модель ИИ…) |
 | telegram_user_id | bigint unique null | привязанный Telegram-аккаунт |
+| sync_seq | bigint | последний выданный номер изменения; строка блокируется на время push |
 | created_at, password_changed_at | timestamptz | |
 
 ### sessions
@@ -35,10 +36,10 @@
 ### entities — универсальное хранилище объектов
 | Поле | Тип | Примечание |
 |---|---|---|
-| id | text PK | клиентский идентификатор |
+| id | varchar(255) PK | ключ записи синхронизации: `<bookId>\|<тип>\|<id>`, `log\|<дата>`, `settings` |
 | user_id | uuid FK users | |
 | book_id | text null | для `type='book'` равен `id` |
-| type | text | `book`, `part`, `chapter`, `scene`, `character`, `storyline`, `story_node`, `story_edge`, `timeline_event`, `world_article`, `world_connection`, `note`, `link` |
+| type | text | `book`, `part`, `chapter`, `character`, `storyline`, `story_node`, `story_edge`, `timeline_event`, `world_article`, `world_connection`, `note`, `settings`, `writing_log` |
 | data | jsonb | поля объекта (валидируются Pydantic-схемой типа) |
 | rev | int | ревизия объекта, +1 при каждом изменении |
 | seq | bigint | глобальная последовательность изменений (курсор pull) |
@@ -62,7 +63,7 @@
 
 ### document_versions — история версий
 `id uuid`, `entity_id`, `user_id`, `rev`, `content jsonb`, `text`, `word_count`, `reason` (`auto` | `manual` | `restore` | `conflict` | `import`), `label`, `session_id`, `created_at`.
-Политика хранения: все ручные и конфликтные версии; автоматические — плотно за последние сутки, далее по одной в час за 30 дней и по одной в день далее.
+Сейчас пишется синхронизацией: прежний текст главы (`content = {html, title}`, `reason = auto`) перед заменой — не чаще раза в 10 минут — и всегда перед удалением или потерей более 30 % слов. Политика прореживания (плотно за сутки, далее по часу и по дню) — этап 3.
 
 ### files
 `id uuid`, `user_id`, `book_id null`, `sha256`, `mime`, `size`, `kind` (`image` | `audio` | `document`), `original_name`, `width`, `height`, `duration`, `created_at`, `deleted_at`. Путь на диске вычисляется из `sha256`.
@@ -88,7 +89,7 @@ PK `(user_id, book_id, date)`: `words_added`, `words_deleted`, `active_seconds`.
 
 | Store | Ключ | Значение |
 |---|---|---|
-| workspace | `primary` | `QalamPersistedState` (`version`, `books`, `writingLogs`, `settings`, `savedAt`) |
+| workspace | `primary` | `QalamPersistedState` (`version`, `books`, `writingLogs`, `settings`, `savedAt`, `syncMeta`: курсор pull, `shadow` — ревизия и хеш каждой записи на сервере, `orphans` — записи, пришедшие раньше своей книги) |
 | snapshots | `id` (индекс `byCreatedAt`) | страховочные копии `workspace` (5 последних) |
 | ui | — | зарезервировано (UI-состояние перенесено в localStorage) |
 

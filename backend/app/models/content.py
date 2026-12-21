@@ -18,7 +18,8 @@ class Entity(Base):
         Index("ix_entities_user_deleted", "user_id", "deleted_at"),
     )
 
-    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    # Composite client key "<book_id>|<type>|<item_id>" (item ids are only unique within a book).
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     book_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     type: Mapped[str] = mapped_column(String(32))
@@ -36,7 +37,9 @@ class Document(Base):
 
     __tablename__ = "documents"
 
-    entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True)
+    entity_id: Mapped[str] = mapped_column(
+        String(255), ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     book_id: Mapped[str] = mapped_column(String(80), index=True)
     content: Mapped[dict[str, Any]] = mapped_column(PortableJSON, default=dict)
@@ -52,7 +55,7 @@ class DocumentVersion(Base):
     __table_args__ = (Index("ix_document_versions_entity_created", "entity_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"))
+    entity_id: Mapped[str] = mapped_column(String(255), ForeignKey("entities.id", ondelete="CASCADE"))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     rev: Mapped[int] = mapped_column(Integer)
     content: Mapped[dict[str, Any]] = mapped_column(PortableJSON, default=dict)

@@ -3,6 +3,7 @@ import type {
   Book,
   Chapter,
   QalamPersistedState,
+  SyncMetaState,
   WritingDayLog,
 } from '../types/qalam';
 import { WORKSPACE_SCHEMA_VERSION } from '../types/qalam';
@@ -178,6 +179,24 @@ export function migrateWorkspace(stored: QalamPersistedState): QalamPersistedSta
     writingLogs: normalizeLogs(stored.writingLogs),
     settings: mergeSettings(stored.settings),
     savedAt: stored.savedAt,
+    syncMeta: normalizeSyncMeta(stored.syncMeta),
+  };
+}
+
+function normalizeSyncMeta(raw: unknown): SyncMetaState {
+  if (!isRecord(raw)) return { cursor: 0, shadow: {}, orphans: [] };
+  const shadow: SyncMetaState['shadow'] = {};
+  if (isRecord(raw.shadow)) {
+    for (const [key, value] of Object.entries(raw.shadow)) {
+      if (isRecord(value) && typeof value.rev === 'number') {
+        shadow[key] = { rev: value.rev, hash: typeof value.hash === 'string' ? value.hash : null };
+      }
+    }
+  }
+  return {
+    cursor: num(raw.cursor, 0),
+    shadow,
+    orphans: arr<SyncMetaState['orphans'][number]>(raw.orphans).filter(isRecord),
   };
 }
 

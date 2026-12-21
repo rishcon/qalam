@@ -1,6 +1,6 @@
 # API
 
-Статус: реализованы `/api/health`, `/api/auth/*` (кроме `telegram`), `/api/files` (этап 2). Остальное — проект. Базовый префикс — `/api`. Формат — JSON, ошибки:
+Статус: реализованы `/api/health`, `/api/auth/*` (кроме `telegram`), `/api/files` (этап 2), `/api/sync/*`. Остальное — проект. Базовый префикс — `/api`. Формат — JSON, ошибки:
 
 ```json
 { "error": "CODE", "message": "Человекочитаемое описание на русском" }
@@ -30,8 +30,11 @@
 
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | /api/sync/pull?since={seq}&limit= | изменения после курсора: `{changes: [Entity], documents: [Document], cursor, has_more}` |
-| POST | /api/sync/push | `{changes: [{type, id, book_id, patch?, data?, deleted?, base_rev}], documents: [{entity_id, content, base_rev}]}` → `{applied: [{id, rev, seq}], conflicts: [{id, server, client_version_id}], cursor}` |
+| GET | /api/sync/pull?since={seq} | изменения после курсора по возрастанию `seq`, страница до 500 записей / ~2,5 МБ: `{records: [Record], cursor, head, has_more}`. Удалённые записи приходят с `deleted: true` и последними данными |
+| POST | /api/sync/push | `{changes: [{id, type, book_id, base_rev, deleted, data}]}` (до 500) → `{results: [{id, status: "ok" \| "conflict", rev, seq, current?: Record}], head}` |
+
+`Record` = `{id, type, book_id, rev, seq, deleted, data, updated_at}`. `id` — ключ `<bookId>|<тип>|<id>`, `log|<дата>` или `settings`; `type` — `book`, `part`, `chapter`, `character`, `storyline`, `story_node`, `story_edge`, `timeline_event`, `world_article`, `world_connection`, `note`, `settings`, `writing_log`.
+Правила: `base_rev` должен совпадать с текущей ревизией (0 — новый объект), иначе `conflict` с серверной копией в `current`, данные сервера не меняются. Удаление — мягкое; удаление неизвестного объекта — `ok` с `rev: 0`. Ошибки: `SYNC_UNKNOWN_TYPE`, `SYNC_DUPLICATE_ID`, `SYNC_NO_DATA` (422).
 
 ## Книги и рукопись (этапы 2–3)
 

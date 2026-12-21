@@ -12,6 +12,7 @@ import {
   Globe2,
   Library,
   Maximize2,
+  CloudOff,
   MoreHorizontal,
   PanelLeft,
   Plus,
@@ -22,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useQalamStore } from '../../store/useQalamStore';
+import { useSyncStore } from '../../sync/service';
 import type { Book, BookSection } from '../../types/qalam';
 import { exportBookToMarkdown, getTodayKey } from '../../utils/text';
 import { getSortedChapters } from '../../utils/manuscript';
@@ -80,6 +82,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({ book, isMobile }) 
   const tickBookTime = useQalamStore((s) => s.tickBookTime);
   const markActivity = useQalamStore((s) => s.markActivity);
   const saveError = useQalamStore((s) => s.saveError);
+  const syncStatus = useSyncStore((s) => s.status);
 
   const [topMenuOpen, setTopMenuOpen] = useState(false);
   const [mobileChaptersOpen, setMobileChaptersOpen] = useState(false);
@@ -244,6 +247,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({ book, isMobile }) 
                     <span>{saveState === 'saving' ? 'Сохранение…' : 'Сохранено'}</span>
                   </span>
                 )
+              )}
+              {(syncStatus === 'offline' || syncStatus === 'error') && (
+                <span
+                  title={
+                    syncStatus === 'offline'
+                      ? 'Нет связи с сервером. Изменения сохранены на устройстве и отправятся позже.'
+                      : 'Не удалось синхронизировать. Повтор автоматически.'
+                  }
+                  className={`inline-flex items-center ${syncStatus === 'error' ? 'text-[var(--q-danger)]' : 'text-[var(--q-text-secondary)]'}`}
+                >
+                  <CloudOff className="w-3.5 h-3.5" aria-label="Не синхронизировано" />
+                </span>
               )}
             </div>
 

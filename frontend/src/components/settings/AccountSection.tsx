@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import { LogOut, RefreshCw } from 'lucide-react';
 import { ApiError, authApi, NetworkError, type ApiSession } from '../../api/client';
 import { useAuthStore } from '../../store/useAuthStore';
+import { requestSync, useSyncStore } from '../../sync/service';
 import { formatRelativeDateRu } from '../../utils/text';
 import { QButton, QDisclosure } from '../ui/Primitives';
 
@@ -43,6 +44,7 @@ export const AccountSection: React.FC = () => {
           Выйти
         </QButton>
       </div>
+      <SyncRow />
       <div className="px-4">
         <QDisclosure title="Сменить пароль">
           <PasswordForm />
@@ -52,6 +54,48 @@ export const AccountSection: React.FC = () => {
         </QDisclosure>
       </div>
     </>
+  );
+};
+
+const SyncRow: React.FC = () => {
+  const status = useSyncStore((s) => s.status);
+  const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt);
+  const error = useSyncStore((s) => s.error);
+  const tooLarge = useSyncStore((s) => s.tooLarge);
+
+  const text =
+    status === 'syncing'
+      ? 'Синхронизация…'
+      : status === 'offline'
+        ? 'Нет связи с сервером. Изменения сохранены на устройстве и отправятся позже.'
+        : status === 'error'
+          ? `${error ?? 'Ошибка синхронизации'} Повтор автоматически.`
+          : lastSyncedAt
+            ? `Последний обмен: ${formatRelativeDateRu(lastSyncedAt).toLowerCase()}`
+            : 'Книги синхронизируются между устройствами';
+
+  return (
+    <div className="p-4 flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-[14.5px] text-[var(--q-text)]">Синхронизация</p>
+        <p
+          className={`text-[12.5px] ${status === 'error' ? 'text-[var(--q-danger)]' : 'text-[var(--q-text-secondary)]'}`}
+          role={status === 'error' ? 'alert' : undefined}
+        >
+          {text}
+        </p>
+        {tooLarge > 0 && (
+          <p className="text-[12.5px] text-[var(--q-danger)]">
+            Объектов, которые слишком велики для отправки (встроенные изображения): {tooLarge}. Они остаются только на
+            этом устройстве.
+          </p>
+        )}
+      </div>
+      <QButton size="sm" variant="ghost" disabled={status === 'syncing'} onClick={() => requestSync()}>
+        <RefreshCw className={`w-3.5 h-3.5 ${status === 'syncing' ? 'animate-spin' : ''}`} />
+        Обновить
+      </QButton>
+    </div>
   );
 };
 

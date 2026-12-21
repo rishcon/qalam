@@ -12,6 +12,7 @@ import type {
   NoteKind,
   QalamPersistedState,
   StoryEdge,
+  SyncMetaState,
   StoryNode,
   TimelineEvent,
   WorldArticle,
@@ -34,6 +35,8 @@ interface QalamStore {
   books: Book[];
   writingLogs: Record<string, WritingDayLog>;
   settings: AppSettings;
+  /** Sync bookkeeping, persisted together with the workspace (see sync/records.ts). */
+  syncMeta: SyncMetaState;
 
   // Navigation & UI state
   activeBookId: string | null;
@@ -66,6 +69,11 @@ interface QalamStore {
   addDemoBook: () => void;
   saveCursor: (chapterId: string, cursor: CursorState) => void;
   markActivity: () => void;
+  /**
+   * Replaces workspace data with the result of a sync step. Unlike the editing actions
+   * it does not touch timestamps or writing statistics.
+   */
+  applySyncPatch: (patch: Partial<Pick<QalamStore, 'books' | 'writingLogs' | 'settings' | 'syncMeta'>>) => void;
 
   // Navigation actions
   openBook: (bookId: string) => void;
@@ -194,6 +202,7 @@ function buildPersistedState(s: QalamStore): QalamPersistedState {
     writingLogs: s.writingLogs,
     settings: s.settings,
     savedAt: Date.now(),
+    syncMeta: s.syncMeta,
   };
 }
 
@@ -280,6 +289,7 @@ export const useQalamStore = create<QalamStore>((set, get) => ({
   books: [],
   writingLogs: {},
   settings: DEFAULT_SETTINGS,
+  syncMeta: { cursor: 0, shadow: {}, orphans: [] },
 
   activeBookId: null,
   activeSection: 'manuscript',
@@ -344,6 +354,7 @@ export const useQalamStore = create<QalamStore>((set, get) => ({
         books: migrated.books,
         writingLogs: migrated.writingLogs,
         settings: migrated.settings,
+        syncMeta: migrated.syncMeta ?? { cursor: 0, shadow: {}, orphans: [] },
         ...uiPatch,
       });
       if (migrated.version !== stored.version || recoveredFromEmergency) {
@@ -391,7 +402,8 @@ export const useQalamStore = create<QalamStore>((set, get) => ({
     try {
       // Safety copy of the current library before replacing it.
       await createSnapshot(buildPersistedState(get()), 'Перед импортом резервной копии');
-      await saveWorkspaceState(validated.state);
+      // Keep the sync bookkeeping: the import then reaches the server as ordinary changes.
+      await saveWorkspaceState({ ...validated.state, syncMeta: get().syncMeta, savedAt: Date.now() });
     } catch (err) {
       console.error('Import failed:', err);
       return { ok: false, error: 'Не удалось сохранить импортированные данные на устройстве.' };
@@ -412,6 +424,22 @@ export const useQalamStore = create<QalamStore>((set, get) => ({
     const existing = get().books.some((b) => b.id === demo.id);
     const book = existing ? { ...demo, id: uid('book') } : demo;
     set((s) => ({ books: [book, ...s.books] }));
+    scheduleSave(get, set);
+  },
+
+  applySyncPatch: (patch) => {
+    set(patch);
+    const s = get();
+    // Objects open on screen may have been deleted on another device.
+    if (s.activeBookId && !s.books.some((b) => b.id === s.activeBookId)) {
+      set({ activeBookId: null, activeChapterId: null });
+      scheduleUiSave(get);
+    } else if (s.activeBookId && s.activeChapterId) {
+      const book = s.books.find((b) => b.id === s.activeBookId);
+      if (book && !book.chapters.some((c) => c.id === s.activeChapterId)) {
+        set({ activeChapterId: getSortedChapters(book)[0]?.id ?? null });
+      }
+    }
     scheduleSave(get, set);
   },
 
