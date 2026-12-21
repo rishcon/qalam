@@ -97,3 +97,13 @@ def test_pyproject_dependencies_match_requirements():
     lines = (backend / "requirements.txt").read_text(encoding="utf-8").splitlines()
     required = sorted(x.strip() for x in lines if x.strip() and not x.strip().startswith("#"))
     assert declared == required
+
+
+@pytest.mark.parametrize(("vercel_env", "expected"), [("production", True), ("preview", True), (None, False)])
+def test_vercel_deployments_run_in_production_mode(monkeypatch, vercel_env, expected):
+    monkeypatch.delenv("QALAM_ENVIRONMENT", raising=False)
+    if vercel_env is None:
+        monkeypatch.delenv("VERCEL_ENV", raising=False)
+    else:
+        monkeypatch.setenv("VERCEL_ENV", vercel_env)
+    assert Settings(_env_file=None).is_production is expected

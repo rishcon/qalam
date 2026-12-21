@@ -12,7 +12,13 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="QALAM_", env_file=".env", extra="ignore")
 
-    environment: str = Field(default="development", description="development | production | test")
+    # Deployed Vercel environments (production and preview) default to production mode.
+    environment: str = Field(
+        default_factory=lambda: (
+            "production" if os.environ.get("VERCEL_ENV") in ("production", "preview") else "development"
+        ),
+        description="development | production | test",
+    )
     # QALAM_DATABASE_URL, or DATABASE_URL as injected by the Neon integration on Vercel.
     # Plain postgres:// URLs are converted to the asyncpg driver (see app.db.session).
     database_url: str = Field(

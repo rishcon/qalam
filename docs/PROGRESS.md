@@ -69,7 +69,8 @@ Frontend-прототип из Google AI Studio: React 19 + Vite + Tailwind 4 + 
 - Сделано: `vercel.json` на Vercel Services (`web` — фронтенд, `api` — FastAPI; SPA-rewrite, заголовки безопасности и CSP, `maxDuration`, регион fra1), зависимости функции в `backend/pyproject.toml`; поддержка `DATABASE_URL`/`DATABASE_URL_UNPOOLED` от Neon с приведением к asyncpg, пул PgBouncer, `NullPool` на serverless; хранилище файлов с двумя реализациями (диск / приватный Blob); лимит загрузки 4 МБ на Vercel; IP клиента из заголовков Vercel; скрипт `infrastructure/scripts/with_env.py` для миграций и CLI с переменными из `vercel env pull`.
 - Проверено: 32 теста бэкенда (включая разбор URL Neon, выбор хранилища, вызовы Blob SDK с `access="private"`), ruff.
 - Проект Vercel `qalam` создан и связан с GitHub-репозиторием; создан приватный Blob store `qalam-files` (fra1). Локальный `vercel build` на чистой копии собирает оба сервиса: статика фронтенда и функция со всеми зависимостями. Первая схема (одна функция `index.py` + копирование сборки в `public/`) на чистой сборке теряла фронтенд — заменена на Services.
-- **Не проверено**: подключение Neon, миграции на Neon, деплой и работа на Vercel, загрузка в Blob.
+- Neon (Free) подключён к Production и Preview. Его переменные секретны и не скачиваются `vercel env pull` — поэтому миграции применяются при production-сборке (`backend/scripts/vercel_build.py`, тесты: пропуск в preview, отказ без БД, реальное применение миграций). На Vercel бэкенд автоматически работает в режиме production (без `/api/docs`).
+- **Не проверено**: миграции на Neon, деплой и работа на Vercel, загрузка в Blob.
 
 ## Известные проблемы (к следующим этапам)
 - Клиентское уменьшение изображений перед загрузкой (лимит 4 МБ на Vercel) — этап 3, вместе с переводом обложек и портретов на `/api/files`.

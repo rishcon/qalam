@@ -32,15 +32,21 @@ npx vercel login                      # вход в аккаунт Vercel (в б
 npx vercel link                       # создать/связать проект с этой папкой
 # В панели Vercel → проект → Storage: подключить Neon (Postgres, регион Frankfurt — как у функции, fra1)
 # и создать Blob store с доступом Private.
-npx vercel env pull .env.local        # получить переменные (DATABASE_URL, DATABASE_URL_UNPOOLED, BLOB_*)
+npx vercel --prod                     # развернуть; production-сборка сама применяет миграции
+```
+
+Создание владельца (однократно, после первого деплоя). Строку подключения скопировать в Neon Console
+(Connection string, без pooler) — она вводится только в своём терминале и никуда не сохраняется:
+
+```powershell
 cd backend
-.venv/Scripts/python ../infrastructure/scripts/with_env.py ../.env.local -m alembic upgrade head
-.venv/Scripts/python ../infrastructure/scripts/with_env.py ../.env.local -m app.cli create-owner --username <логин>
-cd .. && npx vercel --prod            # развернуть
+$env:QALAM_DATABASE_URL = Read-Host 'Строка подключения Neon'
+.venv\Scripts\python -m app.cli create-owner --username <логин>
+Remove-Item Env:QALAM_DATABASE_URL
 ```
 
 Обновление: `git push` (если репозиторий подключён к Vercel) или `npx vercel --prod`.
-Если изменилась схема БД — перед развёртыванием выполнить миграцию той же командой `alembic upgrade head`.
+Миграции схемы БД применяются автоматически при сборке production-деплоя; если миграция не прошла, сборка падает и продолжает работать предыдущая версия.
 
 Ограничения платформы, учтённые в коде: тело запроса функции ≤ 4,5 МБ (загрузки ограничены 4 МБ, изображения уменьшаются на клиенте), функции без постоянного диска (файлы в Blob), пул соединений Neon (подготовленные выражения отключены).
 
