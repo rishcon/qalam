@@ -1,8 +1,0 @@
-{
-  "name": "Qalam",
-  "description": "Личное пространство автора для написания книг, разработки сюжетов и организации творческих материалов.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}
