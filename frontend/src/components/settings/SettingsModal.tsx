@@ -5,6 +5,8 @@ import type { ManuscriptFont, ThemeMode } from '../../types/qalam';
 import { exportBookToMarkdown } from '../../utils/text';
 import { usePWAInstall } from '../../hooks/usePWA';
 import { QButton, QModal, QSegmentedControl } from '../ui/Primitives';
+import { useAuthStore } from '../../store/useAuthStore';
+import { AccountSection } from './AccountSection';
 
 interface SettingsModalProps {
   open: boolean;
@@ -20,6 +22,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const importState = useQalamStore((s) => s.importState);
   const addDemoBook = useQalamStore((s) => s.addDemoBook);
 
+  const authStatus = useAuthStore((s) => s.status);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [aiStatus, setAiStatus] = useState<{ available: boolean; model?: string; reason?: string } | null>(null);
@@ -70,6 +73,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   return (
     <QModal open={open} onClose={onClose} title="Настройки" maxWidthClass="max-w-xl">
       <div className="space-y-6">
+        {authStatus !== 'checking' && authStatus !== 'anonymous' && (
+          <SettingsGroup title="Аккаунт">
+            <AccountSection />
+          </SettingsGroup>
+        )}
+
         {/* Внешний вид */}
         <SettingsGroup title="Внешний вид">
           <div className="p-4 flex items-center justify-between gap-4">

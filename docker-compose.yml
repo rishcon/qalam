@@ -1,0 +1,57 @@
+# Qalam production stack. Usage: see README.md -> "Развёртывание".
+name: qalam
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qalam}
+      POSTGRES_USER: ${POSTGRES_USER:-qalam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      QALAM_ENVIRONMENT: production
+      QALAM_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-qalam}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-qalam}
+      QALAM_UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      # Bound to localhost by default so it never clashes with other sites on the
+      # server; put a host-level proxy (with TLS) in front, or change the binding.
+      - "${QALAM_BIND:-127.0.0.1}:${QALAM_HTTP_PORT:-8080}:80"
+    depends_on:
+      - backend
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:

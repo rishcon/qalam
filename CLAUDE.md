@@ -49,7 +49,9 @@ Frontend (из `frontend/`):
 - `npm run typecheck` · `npm run lint` · `npm test` (vitest) · `npx playwright test` (e2e, нужен запущенный или запускаемый dev-сервер)
 - `npm run check` — typecheck + lint + unit
 
-Backend (из `backend/`, после этапа 2): см. `backend/README.md`.
+Backend (из `backend/`): `.venv/Scripts/python -m pytest -q`, `.venv/Scripts/ruff check .`; запуск и CLI — `backend/README.md`.
+
+E2E поднимают свой бэкенд (`backend/scripts/run_e2e_server.py`: чистая SQLite, владелец `author` / `e2e-test-password`) и логинятся в setup-проекте.
 
 ## Архитектурные решения (кратко; подробно — docs/ARCHITECTURE.md)
 

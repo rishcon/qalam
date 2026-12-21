@@ -3,6 +3,8 @@ import { MotionConfig } from 'motion/react';
 import { WifiOff } from 'lucide-react';
 import { useQalamStore } from './store/useQalamStore';
 import { requestPersistentStorage } from './db/indexedDb';
+import { useAuthStore } from './store/useAuthStore';
+import { LoginView } from './components/auth/LoginView';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useOnlineStatus } from './hooks/usePWA';
 import { LibraryView } from './components/library/LibraryView';
@@ -29,6 +31,23 @@ export default function App() {
 
   const isMobile = useMediaQuery('(max-width: 767px)');
   const isOnline = useOnlineStatus();
+  const authStatus = useAuthStore((s) => s.status);
+  const checkAuth = useAuthStore((s) => s.checkAuth);
+
+  // Session check: on start, when the connection returns and when the app is
+  // brought back to the foreground (a session may have been revoked elsewhere).
+  useEffect(() => {
+    void checkAuth();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkAuth();
+    };
+    window.addEventListener('online', checkAuth);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', checkAuth);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [checkAuth]);
 
   useEffect(() => {
     hydrate();
@@ -84,7 +103,11 @@ export default function App() {
 
   const activeBook = books.find((b) => b.id === activeBookId) ?? null;
 
-  if (!hydrated) {
+  if (authStatus === 'anonymous') {
+    return <LoginView />;
+  }
+
+  if (!hydrated || authStatus === 'checking') {
     return (
       <div className="min-h-screen bg-[var(--q-bg)] flex items-center justify-center">
         <div className="w-6 h-6 rounded-full border-2 border-[var(--q-divider)] border-t-[var(--q-accent)] animate-spin" />

@@ -16,3 +16,5 @@ backups/
 uploads/
 test-results/
 playwright-report/
+backend/data/
+frontend/e2e/.auth/
